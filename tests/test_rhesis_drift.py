@@ -201,13 +201,7 @@ def test_an_open_issue_keeps_its_baseline_after_a_merge(night, github):
     night("worse", first=LATER, sha="bbbbbbb")
     asked = [json.loads(c[3])["baseline"] for c in night.calls if c[1] == "compare_runs"]
     assert asked == [FIRST]
-    assert "started on commit bbbbbbb" in github.issues[0]["body"]
-
-
-def test_a_baseline_that_was_deleted_is_replaced(night, github):
-    night("worse", "worse")
-    night("worse", first=LATER, gone=FIRST)
-    assert f"<!-- baseline {LATER} -->" in github.issues[0]["body"]
+    assert "last good results are from commit bbbbbbb" in github.issues[0]["body"]
 
 
 def test_accepted_results_stay_quiet_until_the_code_changes(night, github):
@@ -248,6 +242,8 @@ def test_a_failed_comparison_changes_nothing(night, github):
 
 def test_a_replaced_baseline_never_closes_the_issue(night, github):
     night("worse", "worse")
+    night("worse", first=LATER, gone=FIRST)
+    assert "0%" in github.issues[0]["body"]
     assert night("better", "better", first=LATER, gone=FIRST)[1]["verdict"] == "unclear"
     assert github.issues[0]["state"] == "open"
 
@@ -282,3 +278,28 @@ def test_it_finds_its_issue_behind_others_and_ignores_copies(night, github):
 def test_uncommitted_changes_are_other_code(night):
     night("worse", first=None, dirty=["build.py"])
     assert "code_version/dirty eq true" in json.loads(night.calls[2][3])["$filter"]
+
+
+@pytest.mark.parametrize("held_out_was, state", [("worse", "open"), ("too_few_tests", "closed")])
+def test_few_held_out_tests_matter_when_they_got_worse(night, github, held_out_was, state):
+    night("worse", "worse", held_out={"tests": 2, "verdict": held_out_was})
+    night("better", "better", held_out={"tests": 2, "verdict": "too_few_tests"})
+    assert github.issues[0]["state"] == state
+
+
+def test_a_reopened_issue_is_used_again(night, github):
+    night("worse", "worse")
+    github.issues[0]["state"] = "closed"
+    night("worse", "worse")
+    github.issues[0]["state"], github.issues[1]["state"] = "open", "closed"
+    assert night("worse")[1]["issue-url"] == github.issues[0]["html_url"]
+    assert len(github.issues) == 2
+
+
+def test_code_merged_during_a_problem_is_still_compared_with_the_good_run(night, github):
+    night("worse", "worse")
+    night("better", "better", first=LATER)
+    night("worse", "worse", first=LATER)
+    asked = [json.loads(c[3])["baseline"] for c in night.calls if c[1] == "compare_runs"]
+    assert asked == [FIRST, FIRST]
+    assert [i["state"] for i in github.issues] == ["closed", "open"]

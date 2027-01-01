@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rhesis_action as action
 
 LABEL = "agent-drift"
+HELD_OUT = "<!-- held-out tests were worse -->"
 WORSE, FINE, UNKNOWN = "worse", "not_worse", "too_few_tests"
 BASELINE = re.compile(r"<!-- baseline ([0-9a-f-]{36}) -->")
 ABOUT = (
@@ -97,12 +98,20 @@ def compare(env, answer, baseline):
         raise
 
 
-def outcome(comparison):
+def held_out_verdict(comparison):
+    return (comparison.get("held_out") or {}).get("verdict")
+
+
+def outcome(comparison, opened):
     """WORSE, FINE, or UNKNOWN when too few tests are left to compare."""
-    held_out = (comparison.get("held_out") or {}).get("verdict")
-    if "worse" in (comparison["verdict"], held_out):
+    verdicts = [comparison["verdict"]]
+    held_out = held_out_verdict(comparison)
+    if WORSE in (*verdicts, held_out):
         return WORSE
-    return FINE if comparison["verdict"] in ("better", "not_distinguishable") else UNKNOWN
+    # A few held-out tests never say much. They matter when they are what got worse.
+    if opened and HELD_OUT in (opened.get("body") or ""):
+        verdicts.append(held_out)
+    return FINE if all(v in ("better", "not_distinguishable") for v in verdicts) else UNKNOWN
 
 
 class Issues:
@@ -113,8 +122,8 @@ class Issues:
         self.mark = action.marker(env)
 
     def latest(self):
-        """The newest one, open or closed."""
-        me, page = self.github.own_name(), 1
+        """The open one, else the newest closed one."""
+        me, page, closed = self.github.own_name(), 1, None
         while True:
             found = self.github.call(
                 "GET",
@@ -123,9 +132,11 @@ class Issues:
             )
             for issue in found:
                 if self.github.is_ours(issue, me) and self.mark in (issue.get("body") or ""):
-                    return issue
+                    if issue["state"] == "open":
+                        return issue
+                    closed = closed or issue
             if len(found) < 100:
-                return None
+                return closed
             page += 1
 
     def body(self, baseline, text):
@@ -141,8 +152,13 @@ class Issues:
 
     def close(self, issue, text):
         number = issue["number"]
+        body = f"{issue['body']}\n{recovered_mark()}"
         self.github.call("POST", f"/issues/{number}/comments", {"body": text})
-        self.github.call("PATCH", f"/issues/{number}", {"state": "closed"})
+        self.github.call("PATCH", f"/issues/{number}", {"state": "closed", "body": body})
+
+
+def recovered_mark():
+    return f"<!-- recovered {checked_out_commit()} -->"
 
 
 def baseline_of(issue):
@@ -166,8 +182,9 @@ def describe(comparison):
         )
     else:
         why = (
-            f"This started on commit {action.plain(base)[:7]}. The code has changed since, to "
-            f"{commit[:7]}, and the tests are still worse than before it started."
+            f"The last good results are from commit {action.plain(base)[:7]}. The code has changed "
+            f"since, to {commit[:7]}, so the reason can be that change or something around the "
+            "agent: the model behind it, a service it calls or its data."
         )
     intro = [
         why,
@@ -208,7 +225,9 @@ def check(env):
         finish(env, "failed", "The tests did not run to the end", answer, opened)
         return 1
     # An open issue keeps its baseline: a later merge must not make the worse results normal.
-    baseline = baseline_of(opened)
+    # So does code that recovered: its own first run may be from when the agent was worse.
+    recovered = issue is not None and recovered_mark() in (issue.get("body") or "")
+    baseline = baseline_of(issue) if opened or recovered else None
     comparison = compare(env, answer, baseline) if baseline else None
     replaced = opened is not None and comparison is None
     if comparison is None:
@@ -218,7 +237,7 @@ def check(env):
         headline = "First run of this code, nothing to compare with yet"
         finish(env, "no_baseline", headline, answer, opened)
         return 0
-    found = outcome(comparison)
+    found = outcome(comparison, opened)
     if found == UNKNOWN or (replaced and found == FINE):
         # Neither says that the agent recovered, so an open issue stays for a person to close.
         headline = "Too few tests in common with the earlier run to tell"
@@ -240,7 +259,7 @@ def check(env):
             finish(env, "failed", "The second run did not complete", answer, opened)
             return 1
         comparison = compare(env, answer, baseline)
-        if comparison is None or outcome(comparison) != found:
+        if comparison is None or outcome(comparison, opened) != found:
             headline = "Two runs disagree, so nothing was changed"
             finish(env, "unclear", headline, answer, opened, comparison)
             return 0
@@ -252,8 +271,11 @@ def check(env):
         finish(env, FINE, "Not worse than before", answer, opened, comparison)
         return 0
     text = describe(comparison)
+    if held_out_verdict(comparison) == WORSE or HELD_OUT in ((opened or {}).get("body") or ""):
+        text = f"{HELD_OUT}\n{text}"
     if opened:
-        issues.update(opened, baseline, text)
+        # Also when that run was deleted: a later one may already have the problem.
+        issues.update(opened, baseline_of(opened), text)
     else:
         names = [env["INPUT_AGENT"], env.get("INPUT_TEST_SET")]
         opened = issues.open(f"{TITLE} ({', '.join(filter(None, names))})", baseline, text)
