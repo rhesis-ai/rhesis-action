@@ -6,8 +6,8 @@ The check fails only when the agent got worse by more than the usual noise betwe
 
 ## Set up
 
-1. Add a [test set file](https://docs.rhesis.ai/docs/test-sets/test-set-files) to `.rhesis/test-sets/`.
-2. In the repository's settings, add the secret `RHESIS_API_KEY`, a key made in the Rhesis project you test with, and the variable `RHESIS_PROJECT_ID`, and a secret for whatever key your agent needs.
+1. Add a [test set file](https://docs.rhesis.ai/docs/test-sets/test-set-files) with at least 8 tests to `.rhesis/test-sets/`. With only one or two, the check can never show that the agent got worse.
+2. In the repository's settings, add the secret `RHESIS_API_KEY`, a key made in the Rhesis project you test with, and the variable `RHESIS_PROJECT_ID`, which is in the address of the project's page after `/projects/`, and a secret for whatever key your agent needs.
 3. Add `rhesis-sdk` (0.25 or newer) to your agent's requirements.
 4. Add `.github/workflows/rhesis.yml`:
 
@@ -82,7 +82,7 @@ This finds mistakes in the files without a key or a test run, so it also works f
 
 ## Coming from the first version
 
-It ran one test set on one endpoint by name, and failed below a success threshold. It is still there as `rhesis-ai/rhesis-action@v1`.
+It ran one test set on one deployed endpoint by name. It no longer works with current versions of Rhesis. To test a deployed endpoint, use the [script in our docs](https://docs.rhesis.ai/guides/ci-cd-integration#test-a-deployed-endpoint).
 
 ## License
 
