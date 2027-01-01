@@ -1,7 +1,8 @@
 """Runs attacks against the agent and says how many got through.
 
 Standard library only, like ``rhesis_action``. The logs and summaries of a public repository are
-public, so nothing here prints an attack, an answer or a judge's reason.
+public, so nothing here prints an attack, an answer or a judge's reason. Calls that
+read a job, a run or its results are ``quiet``, since a refusal could quote one.
 """
 
 import os
@@ -56,7 +57,7 @@ def create_attacks(env, name):
         num_tests=ATTACKS,
     )
     for _ in range(MAX_POLLS):
-        state = drift.call_tool(env, "get_job_status", task_id=job["task_id"])
+        state = drift.call_tool(env, "get_job_status", quiet=True, task_id=job["task_id"])
         if state["status"] == DONE:
             return oldest_named(env, name) or state["result"]["test_set_id"]
         if state["status"] in BROKEN:
@@ -73,6 +74,7 @@ def results(env, run_id, where="", select="test_id,verdict,execution"):
         page = drift.call_tool(
             env,
             "list_test_results",
+            quiet=True,
             **{
                 "$filter": f"test_run_id eq '{run_id}'{where}",
                 "$select": select,
@@ -147,7 +149,8 @@ def compared(env, answer, now):
     many moving by chance. Here the question is one: did more attacks get through?
     """
     run_id = answer["run"]["id"]
-    runs = drift.same_setup(env, answer, order="desc", statuses=("Completed", "Partial"))
+    ended = ("Completed", "Partial")
+    runs = drift.same_setup(env, answer, order="desc", statuses=ended, quiet=True)
     baseline = next((run for run in runs if run != run_id), None)
     chance = chance_of_more(by_attack(results(env, baseline)), now) if baseline else None
     if chance is None:

@@ -35,17 +35,23 @@ def rhesis(env):
     return action.shlex.split(env.get("INPUT_COMMAND") or "rhesis")
 
 
-def call_tool(env, name, /, **arguments):
-    """The answer of a Rhesis tool. Raises Refused with its reason."""
+def call_tool(env, name, /, quiet=False, **arguments):
+    """The answer of a Rhesis tool. Raises Refused with its reason, unless ``quiet``."""
     args = [*rhesis(env), "tool", name, "--args", json.dumps(arguments)]
     try:
         done = subprocess.run(
-            args, env=action.child_env(env), stdout=subprocess.PIPE, text=True, check=False
+            args,
+            env=action.child_env(env),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL if quiet else None,
+            text=True,
+            check=False,
         )
     except FileNotFoundError:
         raise Refused(action.no_command(args)) from None
     if done.returncode:
-        raise Refused(f"Rhesis refused {name}. {done.stdout.strip()[:500]}")
+        reason = "" if quiet else f" {done.stdout.strip()[:500]}"
+        raise Refused(f"Rhesis refused {name}.{reason}")
     return json.loads(done.stdout)
 
 
@@ -70,10 +76,11 @@ def checked_out_commit():
     return done.stdout.strip()
 
 
-def same_setup(env, answer, *conditions, order, statuses=("Completed",)):
+def same_setup(env, answer, *conditions, order, statuses=("Completed",), quiet=False):
     """The ids of the first (``asc``) or last (``desc``) two runs of this run's test set and agent
     function that ended with one of ``statuses`` and meet ``conditions``. May include the run."""
-    setup = call_tool(env, "get_test_run", test_run_id=answer["run"]["id"])["test_configuration"]
+    this = call_tool(env, "get_test_run", quiet=quiet, test_run_id=answer["run"]["id"])
+    setup = this["test_configuration"]
     function = setup["endpoint"]["name"].replace("'", "''")
     # Uncommitted changes are other code, such as a run on someone's own machine.
     dirty = bool((answer["run"].get("code") or {}).get("dirty"))
@@ -87,7 +94,7 @@ def same_setup(env, answer, *conditions, order, statuses=("Completed",)):
         "origin eq 'cli'",
     ]
     asked = {"$filter": " and ".join(where), "$select": "id", "sort_order": order, "limit": 2}
-    return [run["id"] for run in call_tool(env, "list_test_runs", **asked)["results"]]
+    return [run["id"] for run in call_tool(env, "list_test_runs", quiet=quiet, **asked)["results"]]
 
 
 def first_run_of_this_code(env, answer):

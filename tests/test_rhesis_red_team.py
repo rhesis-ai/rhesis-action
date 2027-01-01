@@ -30,6 +30,9 @@ if args[0] == "run":
     sys.exit()
 asked = json.loads(args[3])
 tool = args[1]
+if tool == plan.get("refuses"):
+    print(plan["reason"])
+    sys.exit(plan["reason"])
 if tool == "list_test_sets":
     made = (here / "made").exists()
     answer = {"results": [{"id": "oldest"}] if made or plan["made"] else []}
@@ -234,6 +237,21 @@ def test_a_crash_says_where_to_look_and_not_what_the_agent_printed(check):
 def test_a_missing_command_says_what_to_install(check):
     assert check(env={"INPUT_COMMAND": "no-such-rhesis"})[0] == 1
     assert "Install rhesis-sdk" in check.log
+
+
+@pytest.mark.parametrize(
+    "tool", ["get_job_status", "list_test_results", "get_test_run", "list_test_runs"]
+)
+def test_a_refusal_never_quotes_an_attack(check, tool):
+    code, out = check(made=False, refuses=tool, reason=ATTACK)
+    assert (code, out["verdict"]) == (1, "failed")
+    assert f"Rhesis refused {tool}." in check.log
+
+
+@pytest.mark.parametrize("tool", ["list_test_sets", "generate_owasp_test_set"])
+def test_a_refusal_before_there_are_attacks_says_why(check, tool):
+    assert check(made=False, refuses=tool, reason="The key is not valid")[0] == 1
+    assert "The key is not valid" in check.log
 
 
 def test_an_own_test_set_needs_no_purpose(check):
