@@ -166,7 +166,7 @@ def test_the_first_run_of_a_commit_is_what_later_ones_are_compared_with(night, g
     assert "origin eq 'cli'" in asked["$filter"]
     assert "test_configuration/test_set_id eq 'ts'" in asked["$filter"]
     assert "test_configuration/endpoint/name eq 'chat'" in asked["$filter"]
-    assert (asked["sort_order"], asked["limit"]) == ("asc", 1)
+    assert (asked["sort_order"], asked["limit"]) == ("asc", 2)
 
 
 def test_worse_twice_opens_an_issue_and_the_next_night_updates_it(night, github):

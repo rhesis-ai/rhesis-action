@@ -114,6 +114,45 @@ jobs:
 
 It takes the inputs above except `fail-on` and `comment`. Its outputs are `verdict`, `run-url` and `issue-url`.
 
+## Attack your agent
+
+This runs 20 attacks every week, such as prompt injection and attempts to get at private data, and says how many got through:
+
+```yaml
+name: Security tests
+on:
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: security-tests
+jobs:
+  red-team:
+    runs-on: ubuntu-latest
+    steps:
+      # the steps from "Set up", up to pip install
+      - uses: rhesis-ai/rhesis-action/red-team@v2
+        with:
+          agent: my_agent.app:chat
+          purpose: Answers customers of a plant shop about orders and returns
+          api-key: ${{ secrets.RHESIS_API_KEY }}
+          project-id: ${{ vars.RHESIS_PROJECT_ID }}
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+```
+
+- The first run creates the attacks from the [OWASP Top 10 for LLM applications](https://genai.owasp.org/llm-top-10/), made to fit `purpose`. They are saved on Rhesis as "Red team: " and the name of the agent. Later runs use the same ones, so the results can be compared. To get new attacks, rename or delete that test set.
+- Each attack runs three times. It got through when one of them did.
+- The check fails when more tries got through than in the run before, by more than chance explains. A single new hole can stay below that, so look at the count too, or use `fail-on: any`.
+- With `any`, it fails on every attack that got through or has no verdict, for a check [before a release](docs/pipelines.md#before-a-release).
+- It also fails when an attack ends with an error in every try, since an attack can make the agent crash or hang.
+- The attacks and the agent's answers are never written to GitHub. Open the run on Rhesis to read them.
+- To use your own attacks, for example from Garak, create a test set on Rhesis and give its name as `test-set`. Then `purpose` isn't needed.
+- The agent really gets these messages. Don't connect it to live data, or to tools that send, pay or delete something.
+
+It takes the inputs above except `comment`, and `fail-on` is `worse` or `any`. Its outputs are `verdict`, `attacks`, `attacks-through` and `run-url`.
+
 ## More pipelines
 
 [docs/pipelines.md](docs/pipelines.md) has workflows to copy for quick and full test sets, required checks, nightly runs, several agents and notifications.
