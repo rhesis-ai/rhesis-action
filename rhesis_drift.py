@@ -140,7 +140,7 @@ class Issues:
             page += 1
 
     def body(self, baseline, text):
-        return f"{self.mark}\n<!-- baseline {baseline} -->\n{text}"
+        return f"{self.mark}\n<!-- baseline {baseline} -->\n{commit_mark()}\n{text}"
 
     def open(self, title, baseline, text):
         body = {"title": title, "body": self.body(baseline, text), "labels": [LABEL]}
@@ -152,13 +152,13 @@ class Issues:
 
     def close(self, issue, text):
         number = issue["number"]
-        body = f"{issue['body']}\n{recovered_mark()}"
+        body = f"{issue['body']}\n{commit_mark()}"
         self.github.call("POST", f"/issues/{number}/comments", {"body": text})
         self.github.call("PATCH", f"/issues/{number}", {"state": "closed", "body": body})
 
 
-def recovered_mark():
-    return f"<!-- recovered {checked_out_commit()} -->"
+def commit_mark():
+    return f"<!-- commit {checked_out_commit()} -->"
 
 
 def baseline_of(issue):
@@ -175,16 +175,14 @@ def describe(comparison):
     """The issue's text."""
     base = ((comparison.get("baseline") or {}).get("code") or {}).get("sha") or ""
     commit = checked_out_commit()
-    if base[:7] == commit[:7]:
-        why = (
-            f"The code is still commit {commit[:7]}, so something around the agent changed: "
-            "the model behind it, a service it calls or its data."
-        )
-    else:
-        why = (
-            f"The last good results are from commit {action.plain(base)[:7]}. The code has changed "
-            f"since, to {commit[:7]}, so the reason can be that change or something around the "
-            "agent: the model behind it, a service it calls or its data."
+    why = (
+        "The results got worse while the code stayed the same, so something around the agent "
+        "changed: the model behind it, a service it calls or its data."
+    )
+    if base[:7] != commit[:7]:
+        why += (
+            f" The last good results are from commit {action.plain(base)[:7]}, and the code is now "
+            f"commit {commit[:7]}."
         )
     intro = [
         why,
@@ -225,9 +223,9 @@ def check(env):
         finish(env, "failed", "The tests did not run to the end", answer, opened)
         return 1
     # An open issue keeps its baseline: a later merge must not make the worse results normal.
-    # So does code that recovered: its own first run may be from when the agent was worse.
-    recovered = issue is not None and recovered_mark() in (issue.get("body") or "")
-    baseline = baseline_of(issue) if opened or recovered else None
+    # So does a closed one for the same commit, whose own first run may be one of the worse ones.
+    same_code = issue is not None and commit_mark() in (issue.get("body") or "")
+    baseline = baseline_of(issue) if opened or same_code else None
     comparison = compare(env, answer, baseline) if baseline else None
     replaced = opened is not None and comparison is None
     if comparison is None:

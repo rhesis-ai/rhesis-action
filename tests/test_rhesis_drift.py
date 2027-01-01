@@ -106,9 +106,12 @@ def night(tmp_path, github):
     repo = tmp_path / "repo"
     git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "first"], check=True)
-    sha = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
-    (tmp_path / "sha").write_text(sha)
+
+    def merge():
+        """A new commit."""
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "change"], check=True)
+        run.sha = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+        (tmp_path / "sha").write_text(run.sha)
 
     def run(*verdicts, first=FIRST, event="schedule", agent="app:chat", **plan):
         for name in ("runs", "calls", "out"):
@@ -147,7 +150,8 @@ def night(tmp_path, github):
             done.stdout + done.stderr,
         )
 
-    run.sha = sha
+    run.merge = merge
+    merge()
     return run
 
 
@@ -171,7 +175,8 @@ def test_worse_twice_opens_an_issue_and_the_next_night_updates_it(night, github)
     assert (code, out["verdict"], out["issue-url"]) == (0, "worse", issue["html_url"])
     assert issue["labels"] == ["agent-drift"]
     assert "app:chat" in issue["title"]
-    assert f"still commit {night.sha[:7]}" in issue["body"]
+    assert "the code stayed the same" in issue["body"]
+    assert "last good results" not in issue["body"]
     assert "| Right answer | 100% | 0% | ±50% | worse |" in issue["body"]
 
     night("worse")
@@ -210,6 +215,7 @@ def test_accepted_results_stay_quiet_until_the_code_changes(night, github):
     assert night("worse")[1]["verdict"] == "worse"
     assert len(github.issues) == 1
 
+    night.merge()
     night("worse", "worse", first=LATER)
     assert len(github.issues) == 2
 
@@ -298,8 +304,20 @@ def test_a_reopened_issue_is_used_again(night, github):
 
 def test_code_merged_during_a_problem_is_still_compared_with_the_good_run(night, github):
     night("worse", "worse")
+    night.merge()
     night("better", "better", first=LATER)
     night("worse", "worse", first=LATER)
     asked = [json.loads(c[3])["baseline"] for c in night.calls if c[1] == "compare_runs"]
     assert asked == [FIRST, FIRST]
     assert [i["state"] for i in github.issues] == ["closed", "open"]
+
+
+@pytest.mark.parametrize("reason, issues", [("completed", 2), ("not_planned", 1)])
+def test_an_issue_closed_by_hand_keeps_its_baseline_for_that_code(night, github, reason, issues):
+    night("worse", "worse")
+    night.merge()
+    night("worse", first=LATER)
+    github.issues[0].update(state="closed", state_reason=reason)
+    assert night("worse", "worse", first=LATER)[1]["verdict"] == "worse"
+    asked = {json.loads(c[3])["baseline"] for c in night.calls if c[1] == "compare_runs"}
+    assert (asked, len(github.issues)) == ({FIRST}, issues)
