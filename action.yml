@@ -1,5 +1,5 @@
-name: 'Rhesis LLM Testing'
-description: 'Run Rhesis test sets against your LLM endpoints in CI/CD pipelines'
+name: 'Rhesis agent tests'
+description: 'Test your AI agent on every pull request and see what got better or worse than the default branch'
 author: 'Rhesis AI'
 
 branding:
@@ -7,83 +7,65 @@ branding:
   color: 'purple'
 
 inputs:
+  agent:
+    description: 'The agent function, as package.module:function'
+    required: true
   api-key:
-    description: 'Rhesis API key'
+    description: 'Rhesis API key. Keep it in a repository secret'
     required: true
-  endpoint-name:
-    description: 'Name of the endpoint to test'
+  project-id:
+    description: 'Id of the Rhesis project'
     required: true
-  test-set-name:
-    description: 'Name of the test set to run'
-    required: true
-  base-url:
-    description: 'Rhesis API base URL (for self-hosted instances)'
-    required: false
+  test-set:
+    description: 'File name or name of the test set. Only needed with more than one file in .rhesis/test-sets'
     default: ''
-  python-version:
-    description: 'Python version to use (3.12 or newer, which the Rhesis SDK requires)'
-    required: false
-    default: '3.12'
-  poll-timeout:
-    description: 'Timeout in seconds for polling test run to appear'
-    required: false
-    default: '600'
-  completion-timeout:
-    description: 'Timeout in seconds for test run completion'
-    required: false
-    default: '1800'
-  success-threshold:
-    description: 'Minimum success rate percentage required to pass (0-100)'
-    required: false
-    default: '100'
+  repeats:
+    description: 'How often each test runs'
+    default: '3'
+  fail-on:
+    description: 'When the check fails: worse, not-better or never. A run that does not complete always fails'
+    default: 'worse'
+  comment:
+    description: 'Keep a comment with the result on the pull request (true or false)'
+    default: 'true'
+  command:
+    description: 'How to call the Rhesis command, such as "uv run rhesis"'
+    default: 'rhesis'
+  working-directory:
+    description: 'Folder to run in'
+    default: '.'
+  base-url:
+    description: 'API address of a self-hosted Rhesis'
+    default: ''
+  github-token:
+    description: 'Token that writes the comment'
+    default: ${{ github.token }}
 
 outputs:
-  total:
-    description: 'Total number of tests'
-    value: ${{ steps.run-tests.outputs.total }}
-  passed:
-    description: 'Number of passed tests'
-    value: ${{ steps.run-tests.outputs.passed }}
-  failed:
-    description: 'Number of failed tests'
-    value: ${{ steps.run-tests.outputs.failed }}
-  success-rate:
-    description: 'Test success rate percentage'
-    value: ${{ steps.run-tests.outputs.success_rate }}
+  verdict:
+    description: 'better, worse, not_distinguishable, too_few_tests, no_baseline, not_compared, skipped or failed'
+    value: ${{ steps.run.outputs.verdict }}
+  run-url:
+    description: 'The test run on Rhesis'
+    value: ${{ steps.run.outputs.run-url }}
 
 runs:
   using: 'composite'
   steps:
-    - name: Set up Python
-      uses: actions/setup-python@v5
-      with:
-        python-version: ${{ inputs.python-version }}
-
-    # Pinned so a Python too old for the SDK fails here instead of silently
-    # installing a months-old release that still supports it.
-    - name: Install Rhesis SDK
+    - id: run
       shell: bash
-      run: |
-        pip install "rhesis-sdk>=0.17.1,<0.19"
-
-    - name: Run Rhesis Tests
-      id: run-tests
-      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      # As environment variables, so that no input is ever read as shell code.
       env:
+        INPUT_AGENT: ${{ inputs.agent }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        INPUT_TEST_SET: ${{ inputs.test-set }}
+        INPUT_REPEATS: ${{ inputs.repeats }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_BASE_URL: ${{ inputs.base-url }}
+        INPUT_GITHUB_TOKEN: ${{ inputs.github-token }}
         RHESIS_API_KEY: ${{ inputs.api-key }}
-        RHESIS_ENDPOINT_NAME: ${{ inputs.endpoint-name }}
-        RHESIS_TEST_SET_NAME: ${{ inputs.test-set-name }}
-        RHESIS_BASE_URL: ${{ inputs.base-url }}
-        RHESIS_POLL_TIMEOUT: ${{ inputs.poll-timeout }}
-        RHESIS_COMPLETION_TIMEOUT: ${{ inputs.completion-timeout }}
-        RHESIS_SUCCESS_THRESHOLD: ${{ inputs.success-threshold }}
-      run: python ${{ github.action_path }}/run_rhesis_tests.py
-
-    - name: Upload Test Results
-      if: always()
-      uses: actions/upload-artifact@v4
-      with:
-        name: rhesis-test-results
-        path: test-results.json
-        retention-days: 30
-        if-no-files-found: ignore
+        RHESIS_PROJECT_ID: ${{ inputs.project-id }}
+      run: python3 -I "$GITHUB_ACTION_PATH/rhesis_action.py"
