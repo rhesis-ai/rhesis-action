@@ -20,7 +20,11 @@ COMPARISON = {
     "metrics": [
         {"name": "Refund policy", "before": 0.94, "after": 0.5, "noise": 0.2, "verdict": "worse"}
     ],
-    "flipped": {"to_fail": [{"test": "Asks @bob", "before": "3/3", "after": "0/3"}], "to_pass": 1},
+    "flipped": {
+        "to_fail": [{"test": "Asks @bob", "before": "3/3", "after": "0/3"}],
+        "more_to_fail": 3,
+        "to_pass": 1,
+    },
     "cost_usd_per_conversation": {"before": 0.002, "after": 0.003, "verdict": "worse"},
 }
 ANSWER = {
@@ -142,6 +146,7 @@ def test_a_worse_pull_request_fails_and_says_what_got_worse(act, github):
     assert "Rhesis: Worse than main" in comment["body"]
     assert "| Refund policy | 94% | 50% | ±20% | worse |" in comment["body"]
     assert "@\u200bbob (3/3 to 0/3)" in comment["body"] and "@bob" not in comment["body"]
+    assert "- and 3 more" in comment["body"]
     assert "0.002 to 0.003 USD" in comment["body"]
     assert "Worse than main" in summary
     assert output == "verdict=worse\nrun-url=https://rhesis.example/r-1\n"

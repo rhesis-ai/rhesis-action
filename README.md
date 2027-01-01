@@ -7,7 +7,7 @@ The check fails only when the agent got worse by more than the usual noise betwe
 ## Set up
 
 1. Add a [test set file](https://docs.rhesis.ai/docs/test-sets/test-set-files) to `.rhesis/test-sets/`.
-2. In the repository's settings, add the secret `RHESIS_API_KEY` and the variable `RHESIS_PROJECT_ID`, and a secret for whatever key your agent needs.
+2. In the repository's settings, add the secret `RHESIS_API_KEY`, a key made in the Rhesis project you test with, and the variable `RHESIS_PROJECT_ID`, and a secret for whatever key your agent needs.
 3. Add `rhesis-sdk` (0.25 or newer) to your agent's requirements.
 4. Add `.github/workflows/rhesis.yml`:
 

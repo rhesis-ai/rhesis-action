@@ -74,13 +74,14 @@ def metrics_table(comparison):
 
 
 def failing_tests(comparison):
-    tests = (comparison.get("flipped") or {}).get("to_fail") or []
+    flipped = comparison.get("flipped") or {}
+    tests = flipped.get("to_fail") or []
     if not tests:
         return []
     lines = ["**Now failing**", ""]
     lines += [f"- {plain(t['test'])} ({t['before']} to {t['after']})" for t in tests[:MAX_TESTS]]
-    if len(tests) > MAX_TESTS:
-        lines.append(f"- and {len(tests) - MAX_TESTS} more")
+    if more := len(tests[MAX_TESTS:]) + flipped.get("more_to_fail", 0):
+        lines.append(f"- and {more} more")
     return lines
 
 
