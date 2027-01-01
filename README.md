@@ -107,7 +107,7 @@ jobs:
 - It compares with the first run of the same commit, such as the one after the last merge.
 - A worse result is run a second time, and only two in a row open an issue. The same goes for closing it.
 - While the issue is open, it is compared with the run from before the problem, also after later merges.
-- To accept the new results, close the issue as not planned.
+- To accept the new results, close the issue as not planned. That holds until the next commit.
 - The job itself fails only when the tests could not run or be compared.
 - With several agents, give each function its own name. The comparison tells them apart by the function, not by the module.
 - In a public repository, GitHub turns schedules off after 60 days without activity.
