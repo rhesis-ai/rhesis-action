@@ -76,6 +76,41 @@ This finds mistakes in the files without a key or a test run, so it also works f
       - uses: rhesis-ai/rhesis-action/validate@v2
 ```
 
+## Notice changes nobody made
+
+A model provider can change a model without your code changing. This runs the tests every night and keeps one issue while the agent is worse than it was:
+
+```yaml
+name: Nightly agent check
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    steps:
+      # the steps from "Set up", up to pip install
+      - uses: rhesis-ai/rhesis-action/drift@v2
+        with:
+          agent: my_agent.app:chat
+          api-key: ${{ secrets.RHESIS_API_KEY }}
+          project-id: ${{ vars.RHESIS_PROJECT_ID }}
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+```
+
+- It compares with the first run of the same commit, such as the one after the last merge.
+- A worse result is run a second time, and only two in a row open an issue. The same goes for closing it.
+- While the issue is open, it is compared with the run from before the problem, also after later merges.
+- To accept the new results, close the issue as not planned.
+- The job itself fails only when the tests could not run or be compared.
+
+It takes the inputs above except `fail-on` and `comment`. Its outputs are `verdict`, `run-url` and `issue-url`.
+
 ## More pipelines
 
 [docs/pipelines.md](docs/pipelines.md) has workflows to copy for quick and full test sets, required checks, nightly runs, several agents and notifications.
