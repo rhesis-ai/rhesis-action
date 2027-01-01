@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rhesis_action as action
 
 LABEL = "agent-drift"
+WORSE, FINE, UNKNOWN = "worse", "not_worse", "too_few_tests"
 BASELINE = re.compile(r"<!-- baseline ([0-9a-f-]{36}) -->")
 ABOUT = (
     "Two runs in a row were worse. This issue is updated by every check and closes when the "
@@ -22,24 +23,30 @@ ABOUT = (
 TITLE = "Agent tests got worse without a code change"
 
 
+NO_SUCH_RUN = '"run_not_found"'
+
+
+class Refused(Exception):
+    """Rhesis did not answer a question the check depends on."""
+
+
 def rhesis(env):
     return action.shlex.split(env.get("INPUT_COMMAND") or "rhesis")
 
 
 def call_tool(env, name, **arguments):
-    """The answer of a Rhesis tool, None when it refused. The reason goes to the log."""
+    """The answer of a Rhesis tool. Raises Refused with its reason."""
     args = [*rhesis(env), "tool", name, "--args", json.dumps(arguments)]
     done = subprocess.run(
         args, env=action.child_env(env), stdout=subprocess.PIPE, text=True, check=False
     )
     if done.returncode:
-        print(done.stdout, flush=True)
-        return None
+        raise Refused(f"Rhesis refused {name}. {done.stdout.strip()[:500]}")
     return json.loads(done.stdout)
 
 
 def run_once(env):
-    """One run of the tests. Returns Rhesis's answer, or None when they did not complete."""
+    """One run of the tests: Rhesis's answer, and whether they completed."""
     args = [*rhesis(env), "run", env["INPUT_AGENT"], "--json"]
     args += ["--repeats", env.get("INPUT_REPEATS") or "3"]
     if test_set := env.get("INPUT_TEST_SET"):
@@ -49,40 +56,53 @@ def run_once(env):
     return answer, completed
 
 
-def first_run_of_this_code(env, run_id):
+def checked_out_commit():
+    """What was tested. GITHUB_SHA is another commit when the workflow checks out a branch."""
+    done = subprocess.run(
+        ["git", "rev-parse", "HEAD"], stdout=subprocess.PIPE, text=True, check=False
+    )
+    if done.returncode:
+        raise Refused("The folder is no git checkout.")
+    return done.stdout.strip()
+
+
+def first_run_of_this_code(env, answer):
     """The id of the first run of the same commit, test set and agent function. None when that
     is the run itself."""
-    run = call_tool(env, "get_test_run", test_run_id=run_id)
-    if run is None:
-        raise LookupError("The run could not be read.")
-    setup = run["test_configuration"]
+    run_id = answer["run"]["id"]
+    setup = call_tool(env, "get_test_run", test_run_id=run_id)["test_configuration"]
+    function = setup["endpoint"]["name"].replace("'", "''")
+    # Uncommitted changes are other code, such as a run on someone's own machine.
+    dirty = bool((answer["run"].get("code") or {}).get("dirty"))
     where = [
-        f"code_version/git_sha eq '{env['GITHUB_SHA']}'",
+        f"code_version/git_sha eq '{checked_out_commit()}'",
+        f"code_version/dirty eq {str(dirty).lower()}",
         f"test_configuration/test_set_id eq '{setup['test_set']['id']}'",
-        f"test_configuration/endpoint/name eq '{setup['endpoint']['name']}'",
+        f"test_configuration/endpoint/name eq '{function}'",
         "status/name eq 'Completed'",
         "origin eq 'cli'",
     ]
-    found = call_tool(
-        env,
-        "list_test_runs",
-        **{"$filter": " and ".join(where), "$select": "id", "sort_order": "asc", "limit": 1},
-    )
-    if found is None:
-        raise LookupError("The earlier runs could not be read.")
-    runs = found["results"]
+    asked = {"$filter": " and ".join(where), "$select": "id", "sort_order": "asc", "limit": 1}
+    runs = call_tool(env, "list_test_runs", **asked)["results"]
     return runs[0]["id"] if runs and runs[0]["id"] != run_id else None
 
 
 def compare(env, answer, baseline):
-    """The comparison with ``baseline``, None when Rhesis could not make one."""
-    found = call_tool(env, "compare_runs", test_run_id=answer["run"]["id"], baseline=baseline)
-    return found if found and found.get("tests_matched") else None
+    """The comparison with ``baseline``, None when that run was deleted."""
+    try:
+        return call_tool(env, "compare_runs", test_run_id=answer["run"]["id"], baseline=baseline)
+    except Refused as error:
+        if NO_SUCH_RUN in str(error):
+            return None
+        raise
 
 
-def is_worse(comparison):
+def outcome(comparison):
+    """WORSE, FINE, or UNKNOWN when too few tests are left to compare."""
     held_out = (comparison.get("held_out") or {}).get("verdict")
-    return "worse" in (comparison["verdict"], held_out)
+    if "worse" in (comparison["verdict"], held_out):
+        return WORSE
+    return FINE if comparison["verdict"] in ("better", "not_distinguishable") else UNKNOWN
 
 
 class Issues:
@@ -93,11 +113,20 @@ class Issues:
         self.mark = action.marker(env)
 
     def latest(self):
-        found = self.github.call(
-            "GET", f"/issues?state=all&labels={LABEL}&sort=created&direction=desc&per_page=100"
-        )
-        ours = (i for i in found if (i.get("body") or "").startswith(self.mark))
-        return next(ours, None)
+        """The newest one, open or closed."""
+        me, page = self.github.own_name(), 1
+        while True:
+            found = self.github.call(
+                "GET",
+                f"/issues?state=all&labels={LABEL}&sort=created&direction=desc"
+                f"&per_page=100&page={page}",
+            )
+            for issue in found:
+                if self.github.is_ours(issue, me) and self.mark in (issue.get("body") or ""):
+                    return issue
+            if len(found) < 100:
+                return None
+            page += 1
 
     def body(self, baseline, text):
         return f"{self.mark}\n<!-- baseline {baseline} -->\n{text}"
@@ -126,10 +155,10 @@ def was_accepted(issue, baseline):
     return (issue or {}).get("state_reason") == "not_planned" and baseline_of(issue) == baseline
 
 
-def describe(env, comparison):
+def describe(comparison):
     """The issue's text."""
     base = ((comparison.get("baseline") or {}).get("code") or {}).get("sha") or ""
-    commit = env["GITHUB_SHA"]
+    commit = checked_out_commit()
     if base[:7] == commit[:7]:
         why = (
             f"The code is still commit {commit[:7]}, so something around the agent changed: "
@@ -156,65 +185,79 @@ def describe(env, comparison):
     return "\n\n".join("\n".join(p) for p in parts if p) + "\n"
 
 
-def finish(env, verdict, text, answer=None, issue=None):
-    url = (answer or {}).get("url") or ""
-    action.finish(env, verdict, action.sections(text), url)
+def finish(env, verdict, headline, answer=None, issue=None, comparison=None):
+    answer = answer or {}
+    parts = (
+        [action.metrics_table(comparison), action.failing_tests(comparison)] if comparison else []
+    )
+    if verdict == "failed":
+        parts = [action.what_went_wrong(answer), action.counts_table(answer)]
+    link = [f"[Issue]({issue['html_url']})"] if issue else []
+    text = action.sections(headline, *parts, link)
+    print(text, flush=True)
+    action.finish(env, verdict, text, answer.get("url") or "")
     action.append(env, "GITHUB_OUTPUT", f"issue-url={(issue or {}).get('html_url') or ''}\n")
 
 
 def check(env):
     issues = Issues(env)
     issue = issues.latest()
-    is_open = issue is not None and issue["state"] == "open"
+    opened = issue if issue and issue["state"] == "open" else None
     answer, completed = run_once(env)
     if not completed:
-        finish(env, "failed", "The tests did not run to the end", answer)
+        finish(env, "failed", "The tests did not run to the end", answer, opened)
         return 1
     # An open issue keeps its baseline: a later merge must not make the worse results normal.
-    baseline = baseline_of(issue) if is_open else None
+    baseline = baseline_of(opened)
     comparison = compare(env, answer, baseline) if baseline else None
+    replaced = opened is not None and comparison is None
     if comparison is None:
-        baseline = first_run_of_this_code(env, answer["run"]["id"])
-        if baseline is None:
-            finish(
-                env, "no_baseline", "First run of this code, nothing to compare with yet", answer
-            )
-            return 0
-        comparison = compare(env, answer, baseline)
+        baseline = first_run_of_this_code(env, answer)
+        comparison = compare(env, answer, baseline) if baseline else None
     if comparison is None:
-        finish(env, "not_compared", "The runs could not be compared", answer)
-        return 1
-    worse = is_worse(comparison)
-    if worse and not is_open and was_accepted(issue, baseline):
-        finish(env, "worse", "Still worse, which was accepted in the closed issue", answer, issue)
+        headline = "First run of this code, nothing to compare with yet"
+        finish(env, "no_baseline", headline, answer, opened)
         return 0
-    if worse != is_open:
+    found = outcome(comparison)
+    if found == UNKNOWN or (replaced and found == FINE):
+        # Neither says that the agent recovered, so an open issue stays for a person to close.
+        headline = "Too few tests in common with the earlier run to tell"
+        if found == FINE:
+            headline = "The run from before the problem was deleted, so a recovery can't be shown"
+        finish(
+            env, UNKNOWN if found == UNKNOWN else "unclear", headline, answer, opened, comparison
+        )
+        return 0
+    if found == WORSE and not opened and was_accepted(issue, baseline):
+        headline = "Still worse, which was accepted in the closed issue"
+        finish(env, WORSE, headline, answer, issue, comparison)
+        return 0
+    if (found == WORSE) != (opened is not None):
         # Chance alone makes a run look different now and then, so a second one has to agree.
         print("The result changed. Running the tests once more to confirm it.", flush=True)
-        again, completed = run_once(env)
-        second = compare(env, again, baseline) if completed else None
-        if second is None:
-            finish(env, "failed", "The second run did not complete", again)
+        answer, completed = run_once(env)
+        if not completed:
+            finish(env, "failed", "The second run did not complete", answer, opened)
             return 1
-        if is_worse(second) != worse:
-            finish(env, "unclear", "Two runs disagree, so nothing was changed", again, issue)
+        comparison = compare(env, answer, baseline)
+        if comparison is None or outcome(comparison) != found:
+            headline = "Two runs disagree, so nothing was changed"
+            finish(env, "unclear", headline, answer, opened, comparison)
             return 0
-        answer, comparison = again, second
-    if not worse:
-        if is_open:
+    if found == FINE:
+        if opened:
             link = f" [Compare on Rhesis]({comparison['url']})" if comparison.get("url") else ""
-            issues.close(
-                issue, f"The tests are as good as before again, in two runs in a row.{link}"
-            )
-        finish(env, "not_worse", "Not worse than before", answer, issue if is_open else None)
+            text = f"The tests are as good as before again, in two runs in a row.{link}"
+            issues.close(opened, text)
+        finish(env, FINE, "Not worse than before", answer, opened, comparison)
         return 0
-    text = describe(env, comparison)
-    if is_open:
-        issues.update(issue, baseline, text)
+    text = describe(comparison)
+    if opened:
+        issues.update(opened, baseline, text)
     else:
         names = [env["INPUT_AGENT"], env.get("INPUT_TEST_SET")]
-        issue = issues.open(f"{TITLE} ({', '.join(filter(None, names))})", baseline, text)
-    finish(env, "worse", "Worse than before, without a code change", answer, issue)
+        opened = issues.open(f"{TITLE} ({', '.join(filter(None, names))})", baseline, text)
+    finish(env, WORSE, "Worse than before", answer, opened, comparison)
     return 0
 
 
@@ -230,7 +273,7 @@ def main(env):
     except urllib.error.HTTPError as error:
         fix = " The job needs `permissions: issues: write`." if error.code in (403, 404) else ""
         action.notice("error", f"GitHub refused to read or write the issue.{fix} ({error})")
-    except (LookupError, OSError, ValueError) as error:
+    except (Refused, LookupError, OSError, ValueError) as error:
         action.notice("error", f"The check could not finish: {error}")
     finish(env, "failed", "The check could not finish")
     return 1

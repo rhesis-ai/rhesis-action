@@ -89,6 +89,7 @@ on:
 permissions:
   contents: read
   issues: write
+concurrency: nightly-agent-check
 jobs:
   drift:
     runs-on: ubuntu-latest
@@ -108,6 +109,8 @@ jobs:
 - While the issue is open, it is compared with the run from before the problem, also after later merges.
 - To accept the new results, close the issue as not planned.
 - The job itself fails only when the tests could not run or be compared.
+- With several agents, give each function its own name. The comparison tells them apart by the function, not by the module.
+- In a public repository, GitHub turns schedules off after 60 days without activity.
 
 It takes the inputs above except `fail-on` and `comment`. Its outputs are `verdict`, `run-url` and `issue-url`.
 

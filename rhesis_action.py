@@ -177,6 +177,11 @@ class GitHub:
         except urllib.error.HTTPError:
             return None
 
+    def is_ours(self, item, me):
+        """Whether the action wrote this comment or issue, not someone copying its mark."""
+        author = item.get("user") or {}
+        return author.get("type") == "Bot" or bool(me and author.get("login") == me)
+
     def send(self, method, path, body=None):
         request = urllib.request.Request(
             f"{self.api}{path}",
@@ -199,9 +204,7 @@ class GitHub:
         while True:
             comments = self.call("GET", f"/issues/{number}/comments?per_page=100&page={page}")
             for comment in comments:
-                author = comment.get("user") or {}
-                ours = author.get("type") == "Bot" or (me and author.get("login") == me)
-                if ours and (comment.get("body") or "").startswith(mark):
+                if self.is_ours(comment, me) and (comment.get("body") or "").startswith(mark):
                     return self.call("PATCH", f"/issues/comments/{comment['id']}", body)
             if len(comments) < 100:
                 return self.call("POST", f"/issues/{number}/comments", body)

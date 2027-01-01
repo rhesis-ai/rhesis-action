@@ -94,7 +94,7 @@ Don't rely on the run on `main` for this. It is compared with the run before it,
 
 Use [`rhesis-ai/rhesis-action/drift`](../README.md#notice-changes-nobody-made). It opens an issue when the agent got worse on code nobody changed, and closes it when the agent has recovered.
 
-Keep the workflow from the README too. Its run on `main` after each merge is what the nightly one is compared with.
+Keep the workflow from the README too. Its run on `main` after each merge is what the nightly one is compared with. If you [limited it to some files](#only-when-the-agent-changed), other merges have no such run, and the first night after them only records one.
 
 ## Several agents
 
