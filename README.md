@@ -28,10 +28,10 @@ jobs:
   rhesis:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt
@@ -72,7 +72,7 @@ GitHub gives them no secrets, so the tests are skipped with a note. The same goe
 This finds mistakes in the files without a key or a test run, so it also works for forks:
 
 ```yaml
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: rhesis-ai/rhesis-action/validate@v2
 ```
 
