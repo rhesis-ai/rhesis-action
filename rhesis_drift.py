@@ -49,7 +49,7 @@ def call_tool(env, name, **arguments):
 def run_once(env):
     """One run of the tests: Rhesis's answer, and whether they completed."""
     args = [*rhesis(env), "run", env["INPUT_AGENT"], "--json"]
-    args += ["--repeats", env.get("INPUT_REPEATS") or "3"]
+    args += ["--trials", env.get("INPUT_TRIALS") or "3"]
     if test_set := env.get("INPUT_TEST_SET"):
         args += ["--test-set", test_set]
     answer, _ = action.run_tests(args, env)
