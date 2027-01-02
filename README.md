@@ -54,7 +54,7 @@ The run on `main` is what pull requests are compared with, so keep the `push` pa
 | `api-key` | | Rhesis API key |
 | `project-id` | | Id of the Rhesis project |
 | `test-set` | the only file | Which test set to run, when there are several files |
-| `repeats` | `3` | How often each test runs |
+| `trials` | `3` | How often each test runs |
 | `fail-on` | `worse` | `worse`, `not-better` or `never`. A run that does not complete always fails |
 | `comment` | `true` | Keep a comment on the pull request |
 | `command` | `rhesis` | How to call the Rhesis command, such as `uv run rhesis` |

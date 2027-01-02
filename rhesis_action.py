@@ -250,7 +250,7 @@ def why_skipped(env, pull_request):
 
 def command(env, pull_request):
     args = [*shlex.split(env.get("INPUT_COMMAND") or "rhesis"), "run", env["INPUT_AGENT"], "--json"]
-    args += ["--repeats", env.get("INPUT_REPEATS") or "3"]
+    args += ["--trials", env.get("INPUT_TRIALS") or "3"]
     if test_set := env.get("INPUT_TEST_SET"):
         args += ["--test-set", test_set]
     if env["INPUT_FAIL_ON"] != NEVER:
