@@ -49,6 +49,10 @@ else:
         "baseline": {"id": asked["baseline"], "code": {"sha": plan.get("sha", here.joinpath("sha").read_text()[:7])}},
         "metrics": [{"name": "Right answer", "before": 1, "after": 0, "noise": 0.5,
                      "verdict": plan["verdicts"][number - 1]}],
+        "explanation": {
+            "differences": [{"what": "`search` returned nothing", "failing": "3 of 3", "passing": "0 of 3"}],
+            "model": {"differences": [{"what": "Ann lives in Kiel", "failing": "3 of 3"}]},
+        },
     }))
 """
 
@@ -170,7 +174,7 @@ def test_the_first_run_of_a_commit_is_what_later_ones_are_compared_with(night, g
 
 
 def test_worse_twice_opens_an_issue_and_the_next_night_updates_it(night, github):
-    code, out, _ = night("worse", "worse")
+    code, out, log = night("worse", "worse")
     [issue] = github.issues
     assert (code, out["verdict"], out["issue-url"]) == (0, "worse", issue["html_url"])
     assert issue["labels"] == ["agent-drift"]
@@ -178,6 +182,8 @@ def test_worse_twice_opens_an_issue_and_the_next_night_updates_it(night, github)
     assert "the code stayed the same" in issue["body"]
     assert "last good results" not in issue["body"]
     assert "| Right answer | 100% | 0% | ±50% | worse |" in issue["body"]
+    assert "| search returned nothing | 3 of 3 | 0 of 3 |" in issue["body"]
+    assert "Kiel" not in issue["body"] + log
 
     night("worse")
     assert len(github.issues) == 1

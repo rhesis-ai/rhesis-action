@@ -85,6 +85,19 @@ def failing_tests(comparison):
     return lines
 
 
+def in_common(comparison):
+    """What failing trials share, as counted from the traces. What a model noticed can quote a
+    conversation, so that stays on Rhesis."""
+    found = (comparison.get("explanation") or {}).get("differences") or []
+    if not found:
+        return []
+    rows = ["| What happened | In failing trials | In passing trials |", "| --- | --- | --- |"]
+    for d in found:
+        what = plain(d["what"].replace("`", ""))
+        rows.append(f"| {what} | {plain(d['failing'])} | {plain(d['passing'])} |")
+    return rows
+
+
 def details(comparison):
     lines = []
     if held_out := comparison.get("held_out"):
@@ -142,6 +155,7 @@ def report(answer):
             headline,
             metrics_table(comparison),
             failing_tests(comparison),
+            in_common(comparison),
             details(comparison),
             link,
         )

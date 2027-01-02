@@ -2,7 +2,7 @@
 
 Test your AI agent on every pull request. The action starts the agent, runs the test sets in your repository, compares the result with the default branch, and keeps one comment on the pull request up to date.
 
-The check fails only when the agent got worse by more than the usual noise between runs.
+The check fails only when the agent got worse by more than the usual noise between runs. The comment names the tests that now fail and, when the traces show it, what their failing trials have in common, such as a tool that ended with an error.
 
 ## Set up
 
