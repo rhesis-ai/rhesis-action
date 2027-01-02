@@ -177,6 +177,11 @@ class GitHub:
         except urllib.error.HTTPError:
             return None
 
+    def is_ours(self, item, me):
+        """Whether the action wrote this comment or issue, not someone copying its mark."""
+        author = item.get("user") or {}
+        return author.get("type") == "Bot" or bool(me and author.get("login") == me)
+
     def send(self, method, path, body=None):
         request = urllib.request.Request(
             f"{self.api}{path}",
@@ -199,9 +204,7 @@ class GitHub:
         while True:
             comments = self.call("GET", f"/issues/{number}/comments?per_page=100&page={page}")
             for comment in comments:
-                author = comment.get("user") or {}
-                ours = author.get("type") == "Bot" or (me and author.get("login") == me)
-                if ours and (comment.get("body") or "").startswith(mark):
+                if self.is_ours(comment, me) and (comment.get("body") or "").startswith(mark):
                     return self.call("PATCH", f"/issues/comments/{comment['id']}", body)
             if len(comments) < 100:
                 return self.call("POST", f"/issues/{number}/comments", body)
@@ -257,13 +260,27 @@ def command(env, pull_request):
     return args
 
 
-def run_tests(args, env):
-    """The answer, None when there is none, and the exit code. Progress goes to the log."""
+def child_env(env):
     child = {k: v for k, v in env.items() if k != "INPUT_GITHUB_TOKEN"}
     if url := env.get("INPUT_BASE_URL"):
         child["RHESIS_BASE_URL"] = url
+    return child
+
+
+def missing_inputs(env):
+    """What to tell the user when a required input is empty."""
+    names = {"RHESIS_API_KEY": "api-key", "RHESIS_PROJECT_ID": "project-id", "INPUT_AGENT": "agent"}
+    empty = ", ".join(label for name, label in names.items() if not env.get(name))
+    hint = "Is the secret or variable set in this repository?"
+    return f"Empty input: {empty}. {hint}" if empty else None
+
+
+def run_tests(args, env):
+    """The answer, None when there is none, and the exit code. Progress goes to the log."""
     try:
-        done = subprocess.run(args, env=child, stdout=subprocess.PIPE, text=True, check=False)
+        done = subprocess.run(
+            args, env=child_env(env), stdout=subprocess.PIPE, text=True, check=False
+        )
     except FileNotFoundError:
         notice("error", f"There is no {args[0]!r} command. Install rhesis-sdk in an earlier step.")
         return None, 1
@@ -300,11 +317,8 @@ def main(env):
         notice("notice", f"The agent tests were skipped. {reason}")
         finish(env, "skipped", sections("Skipped", [reason]))
         return 0
-    missing = [n for n in ("RHESIS_API_KEY", "RHESIS_PROJECT_ID", "INPUT_AGENT") if not env.get(n)]
-    if missing:
-        names = {"RHESIS_API_KEY": "api-key", "RHESIS_PROJECT_ID": "project-id"}
-        empty = ", ".join(names.get(n, "agent") for n in missing)
-        notice("error", f"Empty input: {empty}. Is the secret or variable set in this repository?")
+    if empty := missing_inputs(env):
+        notice("error", empty)
         return 1
     answer, code = run_tests(command(env, pull_request), env)
     if answer is None:

@@ -92,14 +92,9 @@ Don't rely on the run on `main` for this. It is compared with the run before it,
 
 ## Every night
 
-```yaml
-on:
-  schedule:
-    - cron: '0 3 * * *'
-  workflow_dispatch:
-```
+Use [`rhesis-ai/rhesis-action/drift`](../README.md#notice-changes-nobody-made). It opens an issue when the agent got worse on code nobody changed, and closes it when the agent has recovered.
 
-This runs the tests on `main` although nobody changed it, and keeps the results on Rhesis. The comparison is with the last run on other code, so the check also fails when a provider changed the model behind your agent since then. It can't tell which of the two it was. The run on `main` after the last merge can: if that one was fine, the code is not the reason.
+Keep the workflow from the README too. Its run on `main` after each merge is what the nightly one is compared with. If you [limited it to some files](#only-when-the-agent-changed), other merges have no such run, and the first night after them only records one.
 
 ## Several agents
 
