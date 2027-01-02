@@ -210,6 +210,7 @@ def describe(comparison):
         intro,
         action.metrics_table(comparison),
         action.failing_tests(comparison),
+        action.in_common(comparison),
         action.details(comparison),
         link,
     )
@@ -219,7 +220,13 @@ def describe(comparison):
 def finish(env, verdict, headline, answer=None, issue=None, comparison=None):
     answer = answer or {}
     parts = (
-        [action.metrics_table(comparison), action.failing_tests(comparison)] if comparison else []
+        [
+            action.metrics_table(comparison),
+            action.failing_tests(comparison),
+            action.in_common(comparison),
+        ]
+        if comparison
+        else []
     )
     if verdict == "failed":
         parts = [action.what_went_wrong(answer), action.counts_table(answer)]

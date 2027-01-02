@@ -25,6 +25,17 @@ COMPARISON = {
         "more_to_fail": 3,
         "to_pass": 1,
     },
+    "explanation": {
+        "differences": [
+            {
+                "what": "`search_policy` ended with an error",
+                "failing": "3 of 3",
+                "passing": "0 of 3",
+                "example": "t-1",
+            }
+        ],
+        "model": {"differences": [{"what": "Ann lives in Kiel", "failing": "3 of 3"}]},
+    },
     "cost_usd_per_conversation": {"before": 0.002, "after": 0.003, "verdict": "worse"},
 }
 ANSWER = {
@@ -147,6 +158,8 @@ def test_a_worse_pull_request_fails_and_says_what_got_worse(act, github):
     assert "| Refund policy | 94% | 50% | ±20% | worse |" in comment["body"]
     assert "@\u200bbob (3/3 to 0/3)" in comment["body"] and "@bob" not in comment["body"]
     assert "- and 3 more" in comment["body"]
+    assert "| search\\_policy ended with an error | 3 of 3 | 0 of 3 |" in comment["body"]
+    assert "Kiel" not in comment["body"] + summary + done.stdout + done.stderr
     assert "0.002 to 0.003 USD" in comment["body"]
     assert "Worse than main" in summary
     assert output == "verdict=worse\nrun-url=https://rhesis.example/r-1\n"
