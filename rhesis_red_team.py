@@ -199,7 +199,7 @@ def finish(env, verdict, headline, answer=None, parts=(), numbers=None):
     answer = answer or {}
     url = answer.get("url") or ""
     if not parts and (errors := answer.get("errors")):
-        parts = [[f"Tries that ended with an error: {errors}."]]
+        parts = [[f"Trials that ended with an error: {errors}."]]
     link = [f"[Open on Rhesis]({url})"] if url else []
     text = action.sections(headline, *parts, link)
     print(text, flush=True)
