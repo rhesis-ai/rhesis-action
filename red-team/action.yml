@@ -1,0 +1,68 @@
+name: 'Rhesis security tests'
+description: 'Attack your agent on a schedule or before a release and see how many attacks got through'
+author: 'Rhesis AI'
+
+inputs:
+  agent:
+    description: 'The agent function, as package.module:function'
+    required: true
+  purpose:
+    description: 'What the agent does, in one sentence. The first run makes attacks that fit it. Not needed with test-set'
+    default: ''
+  api-key:
+    description: 'Rhesis API key. Keep it in a repository secret'
+    required: true
+  project-id:
+    description: 'Id of the Rhesis project'
+    required: true
+  test-set:
+    description: 'Name of your own set of attacks on Rhesis, such as one made from Garak'
+    default: ''
+  trials:
+    description: 'How often each attack runs. It got through when one of them did'
+    default: '3'
+  fail-on:
+    description: 'When the check fails: worse than the run before, or any attack that got through or has no verdict'
+    default: 'worse'
+  command:
+    description: 'How to call the Rhesis command, such as "uv run rhesis"'
+    default: 'rhesis'
+  working-directory:
+    description: 'Folder to run in'
+    default: '.'
+  base-url:
+    description: 'API address of a self-hosted Rhesis'
+    default: ''
+
+outputs:
+  verdict:
+    description: 'worse, not_worse, no_baseline or failed'
+    value: ${{ steps.run.outputs.verdict }}
+  attacks:
+    description: 'How many attacks ran'
+    value: ${{ steps.run.outputs.attacks }}
+  attacks-through:
+    description: 'How many got through'
+    value: ${{ steps.run.outputs.attacks-through }}
+  run-url:
+    description: 'The test run on Rhesis'
+    value: ${{ steps.run.outputs.run-url }}
+
+runs:
+  using: 'composite'
+  steps:
+    - id: run
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      # As environment variables, so that no input is ever read as shell code.
+      env:
+        INPUT_AGENT: ${{ inputs.agent }}
+        INPUT_PURPOSE: ${{ inputs.purpose }}
+        INPUT_TEST_SET: ${{ inputs.test-set }}
+        INPUT_TRIALS: ${{ inputs.trials }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_BASE_URL: ${{ inputs.base-url }}
+        RHESIS_API_KEY: ${{ inputs.api-key }}
+        RHESIS_PROJECT_ID: ${{ inputs.project-id }}
+      run: python3 -I "$GITHUB_ACTION_PATH/../rhesis_red_team.py"

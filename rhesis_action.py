@@ -275,19 +275,33 @@ def missing_inputs(env):
     return f"Empty input: {empty}. {hint}" if empty else None
 
 
-def run_tests(args, env):
-    """The answer, None when there is none, and the exit code. Progress goes to the log."""
+def no_command(args):
+    return f"There is no {args[0]!r} command. Install rhesis-sdk in an earlier step."
+
+
+def run_tests(args, env, quiet=False):
+    """The answer, None when there is none, and the exit code.
+
+    Progress goes to the log. Not when ``quiet``, since it includes the last lines of an agent
+    that crashed.
+    """
     try:
         done = subprocess.run(
-            args, env=child_env(env), stdout=subprocess.PIPE, text=True, check=False
+            args,
+            env=child_env(env),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL if quiet else None,
+            text=True,
+            check=False,
         )
     except FileNotFoundError:
-        notice("error", f"There is no {args[0]!r} command. Install rhesis-sdk in an earlier step.")
+        notice("error", no_command(args))
         return None, 1
     try:
         answer = json.loads(done.stdout)
     except ValueError:
-        print(done.stdout, flush=True)
+        if not quiet:
+            print(done.stdout, flush=True)
         return None, done.returncode or 1
     return answer if isinstance(answer, dict) else None, done.returncode
 

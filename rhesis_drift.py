@@ -35,24 +35,33 @@ def rhesis(env):
     return action.shlex.split(env.get("INPUT_COMMAND") or "rhesis")
 
 
-def call_tool(env, name, **arguments):
-    """The answer of a Rhesis tool. Raises Refused with its reason."""
+def call_tool(env, name, /, quiet=False, **arguments):
+    """The answer of a Rhesis tool. Raises Refused with its reason, unless ``quiet``."""
     args = [*rhesis(env), "tool", name, "--args", json.dumps(arguments)]
-    done = subprocess.run(
-        args, env=action.child_env(env), stdout=subprocess.PIPE, text=True, check=False
-    )
+    try:
+        done = subprocess.run(
+            args,
+            env=action.child_env(env),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL if quiet else None,
+            text=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        raise Refused(action.no_command(args)) from None
     if done.returncode:
-        raise Refused(f"Rhesis refused {name}. {done.stdout.strip()[:500]}")
+        reason = "" if quiet else f" {done.stdout.strip()[:500]}"
+        raise Refused(f"Rhesis refused {name}.{reason}")
     return json.loads(done.stdout)
 
 
-def run_once(env):
+def run_once(env, quiet=False):
     """One run of the tests: Rhesis's answer, and whether they completed."""
     args = [*rhesis(env), "run", env["INPUT_AGENT"], "--json"]
     args += ["--trials", env.get("INPUT_TRIALS") or "3"]
     if test_set := env.get("INPUT_TEST_SET"):
         args += ["--test-set", test_set]
-    answer, _ = action.run_tests(args, env)
+    answer, _ = action.run_tests(args, env, quiet)
     completed = ((answer or {}).get("run") or {}).get("status") == "completed"
     return answer, completed
 
@@ -67,25 +76,32 @@ def checked_out_commit():
     return done.stdout.strip()
 
 
-def first_run_of_this_code(env, answer):
-    """The id of the first run of the same commit, test set and agent function. None when that
-    is the run itself."""
-    run_id = answer["run"]["id"]
-    setup = call_tool(env, "get_test_run", test_run_id=run_id)["test_configuration"]
+def same_setup(env, answer, *conditions, order, statuses=("Completed",), quiet=False):
+    """The ids of the first (``asc``) or last (``desc``) two runs of this run's test set and agent
+    function that ended with one of ``statuses`` and meet ``conditions``. May include the run."""
+    this = call_tool(env, "get_test_run", quiet=quiet, test_run_id=answer["run"]["id"])
+    setup = this["test_configuration"]
     function = setup["endpoint"]["name"].replace("'", "''")
     # Uncommitted changes are other code, such as a run on someone's own machine.
     dirty = bool((answer["run"].get("code") or {}).get("dirty"))
+    ended = " or ".join(f"status/name eq '{status}'" for status in statuses)
     where = [
-        f"code_version/git_sha eq '{checked_out_commit()}'",
+        *conditions,
         f"code_version/dirty eq {str(dirty).lower()}",
         f"test_configuration/test_set_id eq '{setup['test_set']['id']}'",
         f"test_configuration/endpoint/name eq '{function}'",
-        "status/name eq 'Completed'",
+        f"({ended})",
         "origin eq 'cli'",
     ]
-    asked = {"$filter": " and ".join(where), "$select": "id", "sort_order": "asc", "limit": 1}
-    runs = call_tool(env, "list_test_runs", **asked)["results"]
-    return runs[0]["id"] if runs and runs[0]["id"] != run_id else None
+    asked = {"$filter": " and ".join(where), "$select": "id", "sort_order": order, "limit": 2}
+    return [run["id"] for run in call_tool(env, "list_test_runs", quiet=quiet, **asked)["results"]]
+
+
+def first_run_of_this_code(env, answer):
+    """The id of the first run of the same commit. None when that is the run itself."""
+    same_commit = f"code_version/git_sha eq '{checked_out_commit()}'"
+    runs = same_setup(env, answer, same_commit, order="asc")
+    return runs[0] if runs and runs[0] != answer["run"]["id"] else None
 
 
 def compare(env, answer, baseline):

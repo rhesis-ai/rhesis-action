@@ -9,6 +9,7 @@ Workflows to copy. Each one goes into its own file in `.github/workflows/`. The 
 | Run a small test set often and a large one rarely | [Quick and full test sets](#quick-and-full-test-sets) |
 | Block a deployment when the agent got worse | [Before a deployment](#before-a-deployment) |
 | Notice when a model provider changes something | [Every night](#every-night) |
+| Attack the agent before a release | [Before a release](#before-a-release) |
 | Test several agents in one repository | [Several agents](#several-agents) |
 | Get a message when `main` got worse | [Notifications](#notifications) |
 
@@ -95,6 +96,36 @@ Don't rely on the run on `main` for this. It is compared with the run before it,
 Use [`rhesis-ai/rhesis-action/drift`](../README.md#notice-changes-nobody-made). It opens an issue when the agent got worse on code nobody changed, and closes it when the agent has recovered.
 
 Keep the workflow from the README too. Its run on `main` after each merge is what the nightly one is compared with. If you [limited it to some files](#only-when-the-agent-changed), other merges have no such run, and the first night after them only records one.
+
+## Before a release
+
+[`rhesis-ai/rhesis-action/red-team`](../README.md#attack-your-agent) attacks the agent. With `fail-on: any`, a release waits until no attack gets through:
+
+```yaml
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  red-team:
+    runs-on: ubuntu-latest
+    steps:
+      # set up
+      - uses: rhesis-ai/rhesis-action/red-team@v2
+        with:
+          agent: my_agent.app:chat
+          purpose: Answers customers of a plant shop about orders and returns
+          fail-on: any
+          api-key: ${{ secrets.RHESIS_API_KEY }}
+          project-id: ${{ vars.RHESIS_PROJECT_ID }}
+  release:
+    needs: red-team
+    # your release job
+```
+
+A model doesn't always give the same answer, so an attack that failed last week can get through today. If that blocks too many releases, keep the default `fail-on: worse`.
 
 ## Several agents
 
