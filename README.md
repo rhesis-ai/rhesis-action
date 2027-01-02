@@ -1,84 +1,89 @@
-# Rhesis LLM Testing Action
+# Rhesis agent tests
 
-A GitHub Action to run Rhesis test sets against your LLM endpoints in CI/CD pipelines.
+Test your AI agent on every pull request. The action starts the agent, runs the test sets in your repository, compares the result with the default branch, and keeps one comment on the pull request up to date.
 
-## Quick Start
+The check fails only when the agent got worse by more than the usual noise between runs.
 
-Create `.github/workflows/rhesis-tests.yml` in your repository:
+## Set up
+
+1. Add a [test set file](https://docs.rhesis.ai/docs/test-sets/test-set-files) with at least 8 tests to `.rhesis/test-sets/`. With only one or two, the check can never show that the agent got worse.
+2. In the repository's settings, add the secret `RHESIS_API_KEY`, a key made in the Rhesis project you test with, and the variable `RHESIS_PROJECT_ID`, which is in the address of the project's page after `/projects/`, and a secret for whatever key your agent needs.
+3. Add `rhesis-sdk` (0.25 or newer) to your agent's requirements.
+4. Add `.github/workflows/rhesis.yml`:
 
 ```yaml
-name: Rhesis LLM Tests
-
+name: Agent tests
 on:
-  workflow_dispatch:
-  # Or trigger on push/PR:
-  # push:
-  #   branches: [main]
-  # pull_request:
-  #   branches: [main]
-
-env:
-  RHESIS_ENDPOINT_NAME: 'Insurance Chatbot'
-  RHESIS_TEST_SET_NAME: 'Example Test Set: Insurance Chatbot Quality Evaluation'
-
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pull-requests: write
+# A new push to a pull request replaces the run of the one before.
+concurrency:
+  group: rhesis-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  test:
+  rhesis:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Run Rhesis Tests
-        id: rhesis
-        uses: rhesis-ai/rhesis-action@main
+      - uses: actions/checkout@v6
         with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - uses: rhesis-ai/rhesis-action@v2
+        with:
+          agent: my_agent.app:chat
           api-key: ${{ secrets.RHESIS_API_KEY }}
-          endpoint-name: ${{ env.RHESIS_ENDPOINT_NAME }}
-          test-set-name: ${{ env.RHESIS_TEST_SET_NAME }}
-          base-url: 'https://api.rhesis.ai'  # Optional: defaults to Rhesis cloud
-          success-threshold: '90'  # Optional: fail if success rate is below 90%
-
-      - name: Report Results
-        if: always()
-        run: |
-          echo "## Rhesis Test Results" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Metric | Value |" >> $GITHUB_STEP_SUMMARY
-          echo "|--------|-------|" >> $GITHUB_STEP_SUMMARY
-          echo "| Total | ${{ steps.rhesis.outputs.total }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Passed | ${{ steps.rhesis.outputs.passed }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Failed | ${{ steps.rhesis.outputs.failed }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Success Rate | ${{ steps.rhesis.outputs.success-rate }}% |" >> $GITHUB_STEP_SUMMARY
+          project-id: ${{ vars.RHESIS_PROJECT_ID }}
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 ```
+
+The run on `main` is what pull requests are compared with, so keep the `push` part. Until it has run once, pull requests pass with "First run, nothing to compare with yet".
 
 ## Inputs
 
-| Input | Description | Required | Default |
-|-------|-------------|----------|---------|
-| `api-key` | Rhesis API key | Yes | - |
-| `endpoint-name` | Name of the endpoint to test | Yes | - |
-| `test-set-name` | Name of the test set to run | Yes | - |
-| `base-url` | Rhesis API base URL (for self-hosted) | No | - |
-| `python-version` | Python version to use (3.12 or newer) | No | `3.12` |
-| `poll-timeout` | Timeout in seconds for test run to appear | No | `600` |
-| `completion-timeout` | Timeout in seconds for test completion | No | `1800` |
-| `success-threshold` | Minimum success rate percentage required to pass (0-100) | No | `100` |
+| Input | Default | |
+| --- | --- | --- |
+| `agent` | | The agent function, as `package.module:function` |
+| `api-key` | | Rhesis API key |
+| `project-id` | | Id of the Rhesis project |
+| `test-set` | the only file | Which test set to run, when there are several files |
+| `trials` | `3` | How often each test runs |
+| `fail-on` | `worse` | `worse`, `not-better` or `never`. A run that does not complete always fails |
+| `comment` | `true` | Keep a comment on the pull request |
+| `command` | `rhesis` | How to call the Rhesis command, such as `uv run rhesis` |
+| `working-directory` | `.` | Folder to run in |
+| `base-url` | | API address of a self-hosted Rhesis |
 
-## Outputs
+Outputs are `verdict` and `run-url`.
 
-| Output | Description |
-|--------|-------------|
-| `total` | Total number of tests |
-| `passed` | Number of passed tests |
-| `failed` | Number of failed tests |
-| `success-rate` | Test success rate percentage |
+## Pull requests from forks
 
-## Setup
+GitHub gives them no secrets, so the tests are skipped with a note. The same goes for Dependabot.
 
-1. Get your API key from [app.rhesis.ai](https://app.rhesis.ai) → **API Tokens**
-2. Add `RHESIS_API_KEY` to your repository secrets (**Settings** → **Secrets and variables** → **Actions**)
-3. Copy the workflow example above to `.github/workflows/rhesis-tests.yml`
-4. Update `RHESIS_ENDPOINT_NAME` and `RHESIS_TEST_SET_NAME` with your values
+## Check the test set files
+
+This finds mistakes in the files without a key or a test run, so it also works for forks:
+
+```yaml
+      - uses: actions/checkout@v6
+      - uses: rhesis-ai/rhesis-action/validate@v2
+```
+
+## More pipelines
+
+[docs/pipelines.md](docs/pipelines.md) has workflows to copy for quick and full test sets, required checks, nightly runs, several agents and notifications.
+
+## Coming from the first version
+
+It ran one test set on one deployed endpoint by name. It no longer works with current versions of Rhesis. To test a deployed endpoint, use the [script in our docs](https://docs.rhesis.ai/guides/ci-cd-integration#test-a-deployed-endpoint).
 
 ## License
 
-MIT
+MIT, see [LICENSE](LICENSE).

@@ -1,0 +1,15 @@
+name: 'Rhesis test set check'
+description: 'Check the test set files in a pull request for mistakes. Needs no key and runs no tests'
+author: 'Rhesis AI'
+
+inputs:
+  working-directory:
+    description: 'Folder to run in'
+    default: '.'
+
+runs:
+  using: 'composite'
+  steps:
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: pipx run --spec 'rhesis-sdk>=0.25' rhesis sync --check
