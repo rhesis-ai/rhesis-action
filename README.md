@@ -154,6 +154,41 @@ jobs:
 
 It takes the inputs above except `comment`, and `fail-on` is `worse` or `any`. Its outputs are `verdict`, `attacks`, `attacks-through` and `run-url`.
 
+## Report on every release
+
+This runs all your test sets on each release and drafts a [report](https://docs.rhesis.ai/docs/reports) on Rhesis, compared with the last one you published:
+
+```yaml
+name: Release report
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      # the steps from "Set up", up to pip install
+      - uses: rhesis-ai/rhesis-action/release-report@v2
+        with:
+          agent: my_agent.app:chat
+          api-key: ${{ secrets.RHESIS_API_KEY }}
+          project-id: ${{ vars.RHESIS_PROJECT_ID }}
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+```
+
+- The report is a draft. Open it on Rhesis, add your recommendation and publish it. Running the job again makes another draft.
+- The job fails only when the tests or the report could not be completed, not when tests fail.
+- Give every test a `requirement`. If one has none, the report still counts all tests but lists no requirements.
+- `attach-pdf: true` adds the draft's PDF to the GitHub release. It needs `contents: write`. On a public repository, anyone can read it.
+- GitHub doesn't start this workflow for a release that another workflow made with its own `GITHUB_TOKEN`. Add the action to that workflow, after the release is made, and pass the release's `tag`.
+- With several agents, give each function its own name. Reports are compared by the function, not by the module or the test set.
+- A self-hosted Rhesis has to be 0.25 or newer.
+
+It takes the inputs above except `fail-on` and `comment`. Without `test-set`, it runs every file in `.rhesis/test-sets/`. Its output is `report-url`.
+
 ## More pipelines
 
 [docs/pipelines.md](docs/pipelines.md) has workflows to copy for quick and full test sets, required checks, nightly runs, several agents and notifications.

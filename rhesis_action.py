@@ -317,7 +317,7 @@ def run_tests(args, env, quiet=False):
         if not quiet:
             print(done.stdout, flush=True)
         return None, done.returncode or 1
-    return answer if isinstance(answer, dict) else None, done.returncode
+    return answer if isinstance(answer, (dict, list)) else None, done.returncode
 
 
 def comment(env, pull_request, text):

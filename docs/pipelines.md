@@ -10,6 +10,7 @@ Workflows to copy. Each one goes into its own file in `.github/workflows/`. The 
 | Block a deployment when the agent got worse | [Before a deployment](#before-a-deployment) |
 | Notice when a model provider changes something | [Every night](#every-night) |
 | Attack the agent before a release | [Before a release](#before-a-release) |
+| Have a report for every release | [Release report](../README.md#report-on-every-release) |
 | Test several agents in one repository | [Several agents](#several-agents) |
 | Get a message when `main` got worse | [Notifications](#notifications) |
 

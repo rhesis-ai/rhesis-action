@@ -1,0 +1,64 @@
+name: 'Rhesis release report'
+description: 'Run every test set on a release and draft a release report on Rhesis'
+author: 'Rhesis AI'
+
+inputs:
+  agent:
+    description: 'The agent function, as package.module:function'
+    required: true
+  api-key:
+    description: 'Rhesis API key. Keep it in a repository secret'
+    required: true
+  project-id:
+    description: 'Id of the Rhesis project'
+    required: true
+  test-set:
+    description: 'File name or name of one test set. By default, every file in .rhesis/test-sets runs'
+    default: ''
+  trials:
+    description: 'How often each test runs'
+    default: '3'
+  command:
+    description: 'How to call the Rhesis command, such as "uv run rhesis"'
+    default: 'rhesis'
+  working-directory:
+    description: 'Folder to run in'
+    default: '.'
+  base-url:
+    description: 'API address of a self-hosted Rhesis'
+    default: ''
+  tag:
+    description: 'Tag of the release, when the workflow was not started by it'
+    default: ''
+  attach-pdf:
+    description: 'true to attach the PDF to the GitHub release. On a public repository, anyone can read it'
+    default: 'false'
+  github-token:
+    description: 'Token that attaches the PDF'
+    default: ${{ github.token }}
+
+outputs:
+  report-url:
+    description: 'The report draft on Rhesis'
+    value: ${{ steps.run.outputs.report-url }}
+
+runs:
+  using: 'composite'
+  steps:
+    - id: run
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      # As environment variables, so that no input is ever read as shell code.
+      env:
+        INPUT_AGENT: ${{ inputs.agent }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        INPUT_TEST_SET: ${{ inputs.test-set }}
+        INPUT_TRIALS: ${{ inputs.trials }}
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_BASE_URL: ${{ inputs.base-url }}
+        INPUT_TAG: ${{ inputs.tag }}
+        INPUT_ATTACH_PDF: ${{ inputs.attach-pdf }}
+        INPUT_GITHUB_TOKEN: ${{ inputs.github-token }}
+        RHESIS_API_KEY: ${{ inputs.api-key }}
+        RHESIS_PROJECT_ID: ${{ inputs.project-id }}
+      run: python3 -I "$GITHUB_ACTION_PATH/../rhesis_release_report.py"
