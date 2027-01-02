@@ -133,7 +133,7 @@ def test_a_worse_pull_request_fails_and_says_what_got_worse(act, github):
         "run",
         "shop.agent:chat",
         "--json",
-        "--repeats",
+        "--trials",
         "3",
         "--fail-on",
         "worse",
@@ -273,10 +273,10 @@ def test_never_still_fails_when_the_run_breaks(act):
 
 def test_inputs_reach_the_command_as_they_are(act):
     _, (args, env), *_ = act(
-        INPUT_TEST_SET="a b; $(id)", INPUT_REPEATS="5", INPUT_BASE_URL="https://rhesis.acme"
+        INPUT_TEST_SET="a b; $(id)", INPUT_TRIALS="5", INPUT_BASE_URL="https://rhesis.acme"
     )
     assert args[args.index("--test-set") + 1] == "a b; $(id)"
-    assert args[args.index("--repeats") + 1] == "5"
+    assert args[args.index("--trials") + 1] == "5"
     assert env["RHESIS_BASE_URL"] == "https://rhesis.acme"
 
 

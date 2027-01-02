@@ -19,7 +19,7 @@ inputs:
   test-set:
     description: 'File name or name of the test set. Only needed with more than one file in .rhesis/test-sets'
     default: ''
-  repeats:
+  trials:
     description: 'How often each test runs'
     default: '3'
   fail-on:
@@ -60,7 +60,7 @@ runs:
         INPUT_AGENT: ${{ inputs.agent }}
         INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
         INPUT_TEST_SET: ${{ inputs.test-set }}
-        INPUT_REPEATS: ${{ inputs.repeats }}
+        INPUT_TRIALS: ${{ inputs.trials }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_COMMENT: ${{ inputs.comment }}
         INPUT_COMMAND: ${{ inputs.command }}
