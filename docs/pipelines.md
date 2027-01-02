@@ -77,7 +77,7 @@ jobs:
         with:
           agent: my_agent.app:chat
           test-set: full
-          repeats: '5'
+          trials: '5'
           api-key: ${{ secrets.RHESIS_API_KEY }}
           project-id: ${{ vars.RHESIS_PROJECT_ID }}
 ```
