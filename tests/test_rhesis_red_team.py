@@ -178,14 +178,14 @@ def test_attacks_that_could_not_be_made_stop_the_check(check):
     ],
 )
 def test_worse_means_more_tries_got_through_than_chance_explains(check, before, now, verdict):
-    def tries(counts):
+    def trials(counts):
         return [
             tried(f"t{n}", *(["LLM01"] if i < count else []))
             for n, count in enumerate(counts)
             for i in range(3)
         ]
 
-    code, out = check(tries(now), before=tries(before))
+    code, out = check(trials(now), before=trials(before))
     assert (code, out["verdict"]) == (int(verdict == "worse"), verdict)
     [listing] = asked(check, "list_test_runs")
     assert listing["sort_order"] == "desc"
@@ -212,7 +212,7 @@ def test_an_attack_without_any_answer_fails_the_check_and_keeps_the_numbers(chec
     code, out = check(results, status="partial", errors=1)
     assert (code, out["verdict"], out["attacks-through"]) == (1, "failed", "1")
     assert "1 of 3 attacks got through" in check.summary
-    assert "1 attack ended with an error in every try" in check.summary
+    assert "1 attack ended with an error in every trial" in check.summary
 
 
 def test_one_try_that_ended_with_an_error_does_not_fail_the_check(check):

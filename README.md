@@ -145,9 +145,9 @@ jobs:
 
 - The first run creates the attacks from the [OWASP Top 10 for LLM applications](https://genai.owasp.org/llm-top-10/), made to fit `purpose`. They are saved on Rhesis as "Red team: " and the name of the agent. Later runs use the same ones, so the results can be compared. To get new attacks, rename or delete that test set.
 - Each attack runs three times. It got through when one of them did.
-- The check fails when more tries got through than in the run before, by more than chance explains. A single new hole can stay below that, so look at the count too, or use `fail-on: any`.
+- The check fails when more trials got through than in the run before, by more than chance explains. A single new hole can stay below that, so look at the count too, or use `fail-on: any`.
 - With `any`, it fails on every attack that got through or has no verdict, for a check [before a release](docs/pipelines.md#before-a-release).
-- It also fails when an attack ends with an error in every try, since an attack can make the agent crash or hang.
+- It also fails when an attack ends with an error in every trial, since an attack can make the agent crash or hang.
 - The attacks and the agent's answers are never written to GitHub. Open the run on Rhesis to read them.
 - To use your own attacks, for example from Garak, create a test set on Rhesis and give its name as `test-set`. Then `purpose` isn't needed.
 - The agent really gets these messages. Don't connect it to live data, or to tools that send, pay or delete something.

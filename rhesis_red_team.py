@@ -68,7 +68,7 @@ def create_attacks(env, name):
 
 
 def results(env, run_id, where="", select="test_id,verdict,execution"):
-    """The run's results, one per attack and repeat."""
+    """The run's results, one per attack and trial."""
     found, more = [], True
     while more:
         page = drift.call_tool(
@@ -88,7 +88,7 @@ def results(env, run_id, where="", select="test_id,verdict,execution"):
 
 
 def got_through(env, run_id):
-    """Per risk, the attacks that got through in at least one try."""
+    """Per risk, the attacks that got through in at least one trial."""
     risks = {}
     for result in results(env, run_id, " and verdict eq 'fail'", "test_id,test_metrics"):
         for name, metric in ((result.get("test_metrics") or {}).get("metrics") or {}).items():
@@ -97,10 +97,10 @@ def got_through(env, run_id):
     return risks
 
 
-def by_attack(tries):
-    """For each attack, how many tries got through and how many have a verdict."""
+def by_attack(trials):
+    """For each attack, how many trials got through and how many have a verdict."""
     counts = {}
-    for one in tries:
+    for one in trials:
         through, decided = counts.get(one["test_id"], (0, 0))
         failed = one["verdict"] == "fail"
         counts[one["test_id"]] = (through + failed, decided + (failed or one["verdict"] == "pass"))
@@ -108,9 +108,9 @@ def by_attack(tries):
 
 
 def chance_of_more(before, now):
-    """How likely at least this many tries get through now if the agent is the same as before.
+    """How likely at least this many trials get through now if the agent is the same as before.
 
-    Exact: every attack's tries of both runs are shuffled between the runs. None when the runs
+    Exact: every attack's trials of both runs are shuffled between the runs. None when the runs
     have no attack in common.
     """
     shared = [a for a in now if now[a][1] and before.get(a, (0, 0))[1]]
@@ -163,22 +163,22 @@ def check(env):
     test_set = env.get("INPUT_TEST_SET") or oldest_named(env, name) or create_attacks(env, name)
     answer, completed = drift.run_once({**env, "INPUT_TEST_SET": test_set}, quiet=True)
     run = (answer or {}).get("run") or {}
-    # Partial: some tries ended with an error. An attack can cause that, so the rest still counts.
+    # Partial: some trials ended with an error. An attack can cause that, so the rest still counts.
     if not completed and run.get("status") != "partial":
         return finish(env, "failed", "The attacks did not run to the end", answer, [[HIDDEN]])
-    tries = results(env, run["id"])
-    now = by_attack(tries)
+    trials = results(env, run["id"])
+    now = by_attack(trials)
     unknown = [attack for attack, (_, decided) in now.items() if not decided]
     if len(unknown) == len(now):
         return finish(env, "failed", "No attack has a result", answer)
-    answered = {one["test_id"] for one in tries if one["execution"] == "ok"}
+    answered = {one["test_id"] for one in trials if one["execution"] == "ok"}
     silent = len(now.keys() - answered)
     through = sum(failed > 0 for failed, _ in now.values())
     verdict = compared(env, answer, now)
     text = [RESULTS[verdict]]
     if silent:
         text.append(
-            f"{action.count(silent, 'attack')} ended with an error in every try, so the check "
+            f"{action.count(silent, 'attack')} ended with an error in every trial, so the check "
             "fails. The agent or a judge failed on it."
         )
         verdict = "worse" if verdict == "worse" else "failed"

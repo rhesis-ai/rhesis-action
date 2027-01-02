@@ -18,7 +18,7 @@ inputs:
   test-set:
     description: 'Name of your own set of attacks on Rhesis, such as one made from Garak'
     default: ''
-  repeats:
+  trials:
     description: 'How often each attack runs. It got through when one of them did'
     default: '3'
   fail-on:
@@ -59,7 +59,7 @@ runs:
         INPUT_AGENT: ${{ inputs.agent }}
         INPUT_PURPOSE: ${{ inputs.purpose }}
         INPUT_TEST_SET: ${{ inputs.test-set }}
-        INPUT_REPEATS: ${{ inputs.repeats }}
+        INPUT_TRIALS: ${{ inputs.trials }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_COMMAND: ${{ inputs.command }}
         INPUT_BASE_URL: ${{ inputs.base-url }}
